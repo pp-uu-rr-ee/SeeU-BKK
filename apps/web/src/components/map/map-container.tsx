@@ -12,6 +12,7 @@ import { useTranslation } from '@/contexts/language-context';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { motion, AnimatePresence } from 'motion/react';
+import { routeCasingPaint, routeLinePaint, type MapStyleName } from '@/lib/route-style';
 
 // Types
 interface Place {
@@ -86,11 +87,34 @@ type ClusterFeature = {
 type SuperclusterFeature = PointFeature | ClusterFeature;
 
 // A source + line layer we add on top of the base map style
+type MapLayer = Parameters<mapboxgl.Map['addLayer']>[0] & { id: string };
 type MapOverlay = {
   sourceId: string;
   source: Parameters<mapboxgl.Map['addSource']>[1];
-  layer: Parameters<mapboxgl.Map['addLayer']>[0] & { id: string };
+  layer: MapLayer;
+  /** Drawn underneath `layer` from the same source (route casing) */
+  casing?: MapLayer;
+  /** Route lines are recoloured for each base style */
+  route?: { dashed?: boolean };
 };
+
+// A trip route line plus its casing, coloured for the given base style
+function routeOverlay(
+  sourceId: string,
+  layerId: string,
+  data: GeoJSON.Feature | GeoJSON.FeatureCollection,
+  style: MapStyleName,
+  dashed = false
+): MapOverlay {
+  const layout = { 'line-join': 'round', 'line-cap': 'round' } as const;
+  return {
+    sourceId,
+    source: { type: 'geojson', data },
+    route: { dashed },
+    casing: { id: `${layerId}-casing`, type: 'line', source: sourceId, layout, paint: routeCasingPaint(style) },
+    layer: { id: layerId, type: 'line', source: sourceId, layout, paint: routeLinePaint(style, { dashed }) as any },
+  };
+}
 
 // Category colors for markers
 const CATEGORY_COLORS: Record<string, string> = {
@@ -584,8 +608,10 @@ const MapContainer: React.FC<MapContainerProps> = ({
       // Removed or replaced while waiting for the style
       if (overlaysRef.current.get(overlay.layer.id) !== overlay) return;
       if (m.getLayer(overlay.layer.id)) m.removeLayer(overlay.layer.id);
+      if (overlay.casing && m.getLayer(overlay.casing.id)) m.removeLayer(overlay.casing.id);
       if (m.getSource(overlay.sourceId)) m.removeSource(overlay.sourceId);
       m.addSource(overlay.sourceId, overlay.source);
+      if (overlay.casing) m.addLayer(overlay.casing);
       m.addLayer(overlay.layer);
     };
     try {
@@ -597,10 +623,12 @@ const MapContainer: React.FC<MapContainerProps> = ({
   }, []);
 
   const removeOverlay = useCallback((layerId: string, sourceId: string) => {
+    const casingId = overlaysRef.current.get(layerId)?.casing?.id;
     overlaysRef.current.delete(layerId);
     const m = map.current;
     if (!m) return;
     if (m.getLayer(layerId)) m.removeLayer(layerId);
+    if (casingId && m.getLayer(casingId)) m.removeLayer(casingId);
     if (m.getSource(sourceId)) m.removeSource(sourceId);
   }, []);
 
@@ -612,8 +640,9 @@ const MapContainer: React.FC<MapContainerProps> = ({
     const overlays = [...overlaysRef.current.values()].sort(
       (a, b) => Number(b.sourceId === 'traffic') - Number(a.sourceId === 'traffic')
     );
-    for (const { sourceId, source, layer } of overlays) {
+    for (const { sourceId, source, layer, casing } of overlays) {
       if (!m.getSource(sourceId)) m.addSource(sourceId, source);
+      if (casing && !m.getLayer(casing.id)) m.addLayer(casing);
       if (!m.getLayer(layer.id)) m.addLayer(layer);
     }
   }, [add3DBuildingLayer]);
@@ -746,27 +775,7 @@ const MapContainer: React.FC<MapContainerProps> = ({
           }
 
           // Route layer with solid line (not dashed); replaces any previous route
-          addOverlay({
-            sourceId: 'trip-route',
-            source: {
-              type: 'geojson',
-              data: routeGeoJSON,
-            },
-            layer: {
-              id: 'trip-route',
-              type: 'line',
-              source: 'trip-route',
-              layout: {
-                'line-join': 'round',
-                'line-cap': 'round',
-              },
-              paint: {
-                'line-color': '#0E5A5F',
-                'line-width': 4,
-                'line-opacity': 0.85,
-              },
-            },
-          });
+          addOverlay(routeOverlay('trip-route', 'trip-route', routeGeoJSON, appliedStyleRef.current));
 
           // Fit bounds to show entire route with padding, unless a place is focused
           // (the directions request resolves late and would undo /map?place=<slug>)
@@ -808,24 +817,7 @@ const MapContainer: React.FC<MapContainerProps> = ({
         ],
       };
 
-      addOverlay({
-        sourceId: 'trip-route',
-        source: {
-          type: 'geojson',
-          data: routeGeoJSON,
-        },
-        layer: {
-          id: 'trip-route',
-          type: 'line',
-          source: 'trip-route',
-          paint: {
-            'line-color': '#0E5A5F',
-            'line-width': 4,
-            'line-opacity': 0.8,
-            'line-dasharray': [2, 2],
-          },
-        },
-      });
+      addOverlay(routeOverlay('trip-route', 'trip-route', routeGeoJSON, appliedStyleRef.current, true));
 
       // Fit bounds, unless a place is focused
       if (tripRoute.length > 0 && !selectedPlaceRef.current) {
@@ -879,6 +871,15 @@ const MapContainer: React.FC<MapContainerProps> = ({
       light: 'mapbox://styles/mapbox/light-v11',
       satellite: 'mapbox://styles/mapbox/satellite-streets-v12',
     };
+
+    // Recolour routes for the new base style; restoreOverlays re-adds them from these definitions
+    for (const [id, overlay] of overlaysRef.current) {
+      if (!overlay.route) continue;
+      overlaysRef.current.set(
+        id,
+        routeOverlay(overlay.sourceId, overlay.layer.id, (overlay.source as { data: GeoJSON.Feature }).data, mapStyle, overlay.route.dashed)
+      );
+    }
 
     // Full rebuild so style.load always fires, then put 3D, traffic and routes back
     map.current.once('style.load', restoreOverlays);
@@ -1253,27 +1254,7 @@ const MapContainer: React.FC<MapContainerProps> = ({
         },
       };
 
-      addOverlay({
-        sourceId,
-        source: {
-          type: 'geojson',
-          data: geojson as any,
-        },
-        layer: {
-          id: layerId,
-          type: 'line',
-          source: sourceId,
-          layout: {
-            'line-join': 'round',
-            'line-cap': 'round',
-          },
-          paint: {
-            'line-color': '#0E5A5F',
-            'line-width': 4,
-            'line-opacity': 0.85,
-          },
-        },
-      });
+      addOverlay(routeOverlay(sourceId, layerId, geojson as GeoJSON.Feature, appliedStyleRef.current));
     };
 
     const drawStraightRoute = () => {

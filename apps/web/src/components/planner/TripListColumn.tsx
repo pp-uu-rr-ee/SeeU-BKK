@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,23 +15,6 @@ import type { Trip } from "@/types/trip";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/contexts/language-context";
 
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-  useSortable,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 
 interface Props {
   trips: Trip[];
@@ -40,7 +23,6 @@ interface Props {
   onNewTripClick: () => void;
   onDeleteTrip?: (tripId: string) => void;
   onEditTrip?: (tripId: string) => void;
-  onReorderTrips?: (orderedTripIds: string[]) => void;
   isLoading?: boolean;
 }
 
@@ -51,7 +33,6 @@ export function TripListColumn({
   onNewTripClick,
   onDeleteTrip,
   onEditTrip,
-  onReorderTrips,
   isLoading = false,
 }: Props) {
   const { t, locale } = useTranslation();
@@ -61,44 +42,17 @@ export function TripListColumn({
       ? new Date(value).toLocaleDateString(locale === "th" ? "th-TH" : "en-GB", { dateStyle: "medium" })
       : value;
   const [searchQuery, setSearchQuery] = useState("");
-  const [orderedTrips, setOrderedTrips] = useState<Trip[]>(trips);
-
-  // keep local order in sync when trips prop changes (e.g., external updates)
-  useEffect(() => {
-    setOrderedTrips(trips);
-  }, [trips]);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  );
-
   // Filter trips based on search query
   const filteredTrips = useMemo(
     () =>
-      orderedTrips.filter(
+      trips.filter(
         (trip) =>
           trip.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
           formatTripDate(trip.date).toLowerCase().includes(searchQuery.toLowerCase())
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [orderedTrips, searchQuery, locale]
+    [trips, searchQuery, locale]
   );
-
-  function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-
-    const currentIndex = orderedTrips.findIndex((t) => t.id === active.id);
-    const overIndex = orderedTrips.findIndex((t) => t.id === over.id);
-    if (currentIndex === -1 || overIndex === -1) return;
-
-    const newOrder = arrayMove(orderedTrips, currentIndex, overIndex);
-    setOrderedTrips(newOrder);
-    if (onReorderTrips) {
-      onReorderTrips(newOrder.map((t) => t.id));
-    }
-  }
 
   // First load: placeholders instead of flashing the empty state
   if (trips.length === 0 && isLoading) {
@@ -180,21 +134,12 @@ export function TripListColumn({
       {/* Trip list */}
       {filteredTrips.length > 0 && (
         <div className="flex-1 overflow-y-auto pr-2 -mr-2" role="list">
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
-          >
-            <SortableContext
-              items={orderedTrips.map((t) => t.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <div className="space-y-3">
+          <div className="space-y-3">
                 {filteredTrips.map((trip) => {
                   const isSelected = trip.id === selectedTripId;
                   return (
-                    <SortableTripCard key={trip.id} id={trip.id}>
                       <Card
+                        key={trip.id}
                         className={cn(
                           "cursor-pointer transition-all bg-card border border-border shadow-sm hover:shadow-md focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2",
                           isSelected && "bg-teal-soft border-primary/30"
@@ -268,46 +213,11 @@ export function TripListColumn({
                           )}
                         </CardContent>
                       </Card>
-                    </SortableTripCard>
                   );
                 })}
-              </div>
-            </SortableContext>
-          </DndContext>
+          </div>
         </div>
       )}
     </aside>
-  );
-}
-
-interface SortableTripCardProps {
-  id: string;
-  children: React.ReactNode;
-}
-
-function SortableTripCard({ id, children }: SortableTripCardProps) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id });
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  } as React.CSSProperties;
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
-      className={cn("touch-none", isDragging && "opacity-90 shadow-lg")}
-    >
-      {children}
-    </div>
   );
 }

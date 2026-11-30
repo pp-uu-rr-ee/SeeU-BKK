@@ -24,7 +24,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 interface Props {
   trip: Trip | null;
@@ -267,16 +267,9 @@ export function ItineraryColumn({
                         >
                           {index + 1}
                         </span>
-                        <button
-                          className="cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-ring rounded max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center"
-                          aria-label={t("itinerary.reorderStop", { name: (locale === "th" && stop.nameTh) || stop.name })}
-                          tabIndex={0}
-                        >
-                          <GripVertical
-                            className="w-5 h-5 text-muted-foreground hover:text-foreground"
-                            aria-hidden="true"
-                          />
-                        </button>
+                        <DragHandle
+                          label={t("itinerary.reorderStop", { name: (locale === "th" && stop.nameTh) || stop.name })}
+                        />
                       </div>
 
                       {/* Stop details */}
@@ -319,7 +312,10 @@ export function ItineraryColumn({
                         size="icon"
                         className="w-7 h-7 max-md:h-11 max-md:w-11 shrink-0 text-muted-foreground hover:text-destructive"
                         aria-label={t("itinerary.deleteStop", { name: (locale === "th" && stop.nameTh) || stop.name })}
-                        onClick={() => onDeleteStop?.(trip.id, stop.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteStop?.(trip.id, stop.id);
+                        }}
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
@@ -350,11 +346,16 @@ interface SortableStopCardProps {
   children: React.ReactNode;
 }
 
+type SortableHandle = Pick<ReturnType<typeof useSortable>, "attributes" | "listeners" | "setActivatorNodeRef">;
+const DragHandleContext = createContext<SortableHandle | null>(null);
+
+// Only the grip starts a drag, so the rest of the card can be tapped (select stop) and the list scrolls normally on touch
 function SortableStopCard({ id, children }: SortableStopCardProps) {
   const {
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
@@ -365,14 +366,32 @@ function SortableStopCard({ id, children }: SortableStopCardProps) {
   } as React.CSSProperties;
 
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
-      className={cn("touch-none", isDragging && "opacity-90 shadow-lg")}
+    <DragHandleContext.Provider value={{ attributes, listeners, setActivatorNodeRef }}>
+      <div
+        ref={setNodeRef}
+        style={style}
+        className={cn("relative", isDragging && "z-10 opacity-90 shadow-lg")}
+      >
+        {children}
+      </div>
+    </DragHandleContext.Provider>
+  );
+}
+
+function DragHandle({ label }: { label: string }) {
+  const handle = useContext(DragHandleContext);
+  return (
+    <button
+      type="button"
+      ref={handle?.setActivatorNodeRef}
+      {...handle?.attributes}
+      {...handle?.listeners}
+      aria-label={label}
+      // The card's own click selects the stop; grabbing the handle shouldn't
+      onClick={(e) => e.stopPropagation()}
+      className="touch-none cursor-grab active:cursor-grabbing focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded max-md:flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center"
     >
-      {children}
-    </div>
+      <GripVertical className="w-5 h-5 text-muted-foreground hover:text-foreground" aria-hidden="true" />
+    </button>
   );
 }

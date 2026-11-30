@@ -679,20 +679,6 @@ export default function TripPlannerPage() {
     }
   };
 
-  const handleReorderTrips = (orderedTripIds: string[]) => {
-    setTrips((prev) => {
-      const idToTrip = new Map(prev.map((t) => [t.id, t] as const));
-      const reordered: Trip[] = [];
-      for (const id of orderedTripIds) {
-        const tr = idToTrip.get(id);
-        if (tr) reordered.push(tr);
-      }
-      for (const t of prev)
-        if (!orderedTripIds.includes(t.id)) reordered.push(t);
-      return reordered;
-    });
-  };
-
   const handleReorderStops = (tripId: string, orderedStopIds: string[]) => {
     if (tripId === "draft" && activeTripDraft) {
       const idToStop = new Map(activeTripDraft.stops.map((stop) => [stop.id, stop] as const));
@@ -1270,7 +1256,6 @@ export default function TripPlannerPage() {
               onNewTripClick={handleNewTrip}
               onDeleteTrip={handleDeleteTrip}
               onEditTrip={handleEditTrip}
-              onReorderTrips={handleReorderTrips}
               isLoading={isTripsLoading}
             />
           ) : (
@@ -1320,7 +1305,6 @@ export default function TripPlannerPage() {
         onClose={() => setIsBottomSheetExpanded(false)}
         onOpenChange={setIsBottomSheetExpanded}
         title={leftPanelTab === 'history' ? t("chatHistory.title") : displayedTrip?.name || t("tripList.title")}
-        peekHeight={120}
       >
         <div className="px-4 space-y-6">
           <div className="flex gap-1 mb-4 p-1 bg-secondary rounded-lg">
@@ -1362,7 +1346,6 @@ export default function TripPlannerPage() {
                   onNewTripClick={handleNewTrip}
                   onDeleteTrip={handleDeleteTrip}
                   onEditTrip={handleEditTrip}
-                  onReorderTrips={handleReorderTrips}
                   isLoading={isTripsLoading}
                 />
               </div>
@@ -1462,6 +1445,13 @@ export default function TripPlannerPage() {
         }
         .scrollbar-hide::-webkit-scrollbar {
           display: none;
+        }
+        /* Phones: keep the Mapbox logo, attribution and scale above the trip bottom sheet */
+        @media (max-width: 767px) {
+          .mapboxgl-ctrl-bottom-left,
+          .mapboxgl-ctrl-bottom-right {
+            bottom: var(--map-sheet-peek, 0px);
+          }
         }
       `}</style>
     </div>

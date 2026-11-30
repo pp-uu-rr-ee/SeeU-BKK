@@ -212,6 +212,54 @@ export default function SavedTripsPage() {
     )
   }
 
+  // Stops preview + actions; shown in the side panel (xl) and inline under the selected card (smaller screens)
+  const renderTripBody = (trip: Trip) => {
+    const stopCount = trip.stops?.length || 0
+    const isDeleting = deletingTripId === trip.id
+    return (
+      <div className="space-y-6">
+        <div>
+          <h3 className="mb-3 text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">{t("savedTrips.stopsPreview")}</h3>
+          <ol className="relative space-y-3 before:absolute before:bottom-3 before:left-3 before:top-3 before:w-px before:bg-border">
+            {trip.stops?.slice(0, 5).map((stop, idx) => (
+              <li key={stop.id} className="relative flex items-start gap-3">
+                <span className="relative z-10 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-soft text-xs font-semibold text-primary">
+                  {idx + 1}
+                </span>
+                <span className="min-w-0 break-words pt-0.5 text-foreground">{(locale === "th" && stop.place?.name_th) || stop.place?.name || t("savedTrips.untitledStop")}</span>
+              </li>
+            ))}
+            {stopCount > 5 && (
+              <li className="pl-9 text-sm text-muted-foreground">{t("savedTrips.moreStops", { count: String(stopCount - 5) })}</li>
+            )}
+          </ol>
+        </div>
+
+        <div className="space-y-2.5">
+          <Button className="h-12 w-full rounded-full text-base" onClick={() => handleViewDetail(trip)}>
+            {t("savedTrips.viewDetail")}
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" className="h-11 rounded-full" onClick={() => handleEditTrip(trip)}>
+              <Edit className="h-4 w-4" aria-hidden />
+              {t("savedTrips.edit")}
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 rounded-full border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => handleDelete(trip.id)}
+              disabled={isDeleting}
+            >
+              {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Trash2 className="h-4 w-4" aria-hidden />}
+              {isDeleting ? t("savedTrips.deleting") : t("savedTrips.delete")}
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   const tabs = [
     { id: 'all' as const, label: t("savedTrips.tabAll") },
     { id: 'recent' as const, label: t("savedTrips.tabRecent") },
@@ -253,7 +301,7 @@ export default function SavedTripsPage() {
             </div>
           </div>
 
-          <div className="mt-8 flex gap-2 overflow-x-auto" role="tablist" aria-label={t("savedTrips.pageTitle")}>
+          <div className="mt-8 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-sm:pr-8 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-2.5rem),transparent)]" role="tablist" aria-label={t("savedTrips.pageTitle")}>
             {tabs.map((tab) => {
               const selected = activeTab === tab.id
               return (
@@ -276,8 +324,8 @@ export default function SavedTripsPage() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-7xl gap-8 px-4 py-8 sm:px-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <section className="space-y-3" aria-label={t("savedTrips.pageTitle")}>
+      <main className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <section className="min-w-0 space-y-3" aria-label={t("savedTrips.pageTitle")}>
           {error && (
             <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{error}</div>
           )}
@@ -308,19 +356,29 @@ export default function SavedTripsPage() {
               const stopCount = trip.stops?.length || 0
 
               return (
-                <button
+                <div
                   key={trip.id}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => setActiveTripId(trip.id)}
                   className={cn(
-                    'w-full rounded-2xl border p-5 text-left transition-all',
+                    'scroll-mt-24 rounded-2xl border transition-all',
                     isActive ? 'border-primary bg-card shadow-card ring-1 ring-primary/20' : 'border-border bg-card hover:border-primary/40'
                   )}
                 >
-                  <div className="flex items-start justify-between gap-4">
+                <button
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={(e) => {
+                    setActiveTripId(trip.id)
+                    // Below xl the details expand inline; the previously open card collapses and shifts the page, so keep the tapped card in view
+                    if (isActive || window.matchMedia('(min-width: 1280px)').matches) return
+                    const card = e.currentTarget.parentElement
+                    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                    requestAnimationFrame(() => card?.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' }))
+                  }}
+                  className="w-full rounded-2xl p-4 text-left sm:p-5"
+                >
+                  <div className="flex items-start justify-between gap-3 sm:gap-4">
                     <div className="min-w-0 flex-1">
-                      <p className={cn('truncate font-display text-xl font-semibold', isActive ? 'text-primary' : 'text-foreground')}>{trip.title}</p>
+                      <p className={cn('line-clamp-2 break-words font-display text-lg font-semibold leading-snug sm:text-xl', isActive ? 'text-primary' : 'text-foreground')}>{trip.title}</p>
                       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
                         <span className="inline-flex items-center gap-1.5">
                           <ListChecks className="h-4 w-4" aria-hidden />
@@ -344,16 +402,22 @@ export default function SavedTripsPage() {
                         </span>
                       </div>
                     </div>
-                    <ArrowRight className={cn('mt-1 h-5 w-5 shrink-0 transition-colors', isActive ? 'text-primary' : 'text-muted-foreground')} aria-hidden />
+                    <ArrowRight className={cn('mt-1 h-5 w-5 shrink-0 transition-all', isActive ? 'text-primary max-xl:rotate-90' : 'text-muted-foreground')} aria-hidden />
                   </div>
                 </button>
+                {isActive && (
+                  <div className="border-t border-border px-4 pb-4 pt-4 sm:px-5 sm:pb-5 xl:hidden">
+                    {renderTripBody(trip)}
+                  </div>
+                )}
+                </div>
               )
             })
           )}
         </section>
 
         {activeTrip && (
-          <aside>
+          <aside className="hidden min-w-0 xl:block">
             <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-card xl:sticky xl:top-24">
               <div className="relative overflow-hidden bg-primary p-6 text-primary-foreground">
                 <div aria-hidden className="absolute -right-16 -top-16 h-40 w-40 rounded-full border-[18px] border-saffron/25" />
@@ -363,49 +427,12 @@ export default function SavedTripsPage() {
                     <span className="rounded-full bg-white/10 px-2.5 py-1">{activeTrip.total_distance_km} {t("common.km")}</span>
                   )}
                 </div>
-                <h2 className="relative font-display text-2xl font-semibold tracking-tight">{activeTrip.title}</h2>
+                <h2 className="relative break-words font-display text-2xl font-semibold tracking-tight">{activeTrip.title}</h2>
                 <p className="relative mt-1 text-sm text-primary-foreground/75">{formatTripDate(activeTrip.created_at, true)}</p>
               </div>
 
               <div className="space-y-6 p-6">
-                <div>
-                  <h3 className="mb-3 text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">{t("savedTrips.stopsPreview")}</h3>
-                  <ol className="relative space-y-3 before:absolute before:bottom-3 before:left-3 before:top-3 before:w-px before:bg-border">
-                    {activeTrip.stops?.slice(0, 5).map((stop, idx) => (
-                      <li key={stop.id} className="relative flex items-start gap-3">
-                        <span className="relative z-10 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-soft text-xs font-semibold text-primary">
-                          {idx + 1}
-                        </span>
-                        <span className="min-w-0 pt-0.5 text-foreground">{(locale === "th" && stop.place?.name_th) || stop.place?.name || t("savedTrips.untitledStop")}</span>
-                      </li>
-                    ))}
-                    {activeTripStops > 5 && (
-                      <li className="pl-9 text-sm text-muted-foreground">{t("savedTrips.moreStops", { count: String(activeTripStops - 5) })}</li>
-                    )}
-                  </ol>
-                </div>
-
-                <div className="space-y-2.5">
-                  <Button className="h-12 w-full rounded-full text-base" onClick={() => handleViewDetail(activeTrip)}>
-                    {t("savedTrips.viewDetail")}
-                    <ArrowRight className="h-4 w-4" aria-hidden />
-                  </Button>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button variant="secondary" className="h-11 rounded-full" onClick={() => handleEditTrip(activeTrip)}>
-                      <Edit className="h-4 w-4" aria-hidden />
-                      {t("savedTrips.edit")}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      className="h-11 rounded-full border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                      onClick={() => handleDelete(activeTrip.id)}
-                      disabled={deletingTripId === activeTrip.id}
-                    >
-                      {deletingTripId === activeTrip.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Trash2 className="h-4 w-4" aria-hidden />}
-                      {deletingTripId === activeTrip.id ? t("savedTrips.deleting") : t("savedTrips.delete")}
-                    </Button>
-                  </div>
-                </div>
+                {renderTripBody(activeTrip)}
 
                 <div className="rounded-xl bg-accent/60 p-4 text-sm text-accent-foreground">
                   <p className="mb-1 font-medium">{t("savedTrips.tipTitle")}</p>

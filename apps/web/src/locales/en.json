@@ -113,7 +113,7 @@
       "expand": "Expand trip panel",
       "defaultTitle": "Trip details",
       "collapseHint": "Swipe down or tap to collapse",
-      "expandHint": "Tap to open your trips and itinerary"
+      "expandHint": "Swipe up or tap to open your trips and itinerary"
     },
     "results": {
       "found": "Found {count} places",
