@@ -49,7 +49,7 @@ Together, these pieces turn Bangkok exploration into a guided workflow rather th
 
 ### Frontend
 
-- Next.js 15 with the App Router
+- Next.js 16 with the App Router (Turbopack)
 - React 19
 - TypeScript
 - Tailwind CSS 4
@@ -89,11 +89,14 @@ Together, these pieces turn Bangkok exploration into a guided workflow rather th
 - Nearby place suggestions and place detail browsing
 - Category filters for food, temples, cafes, parks, museums, nightlife, and attractions
 - Responsive place cards and search flows
+- Route lines whose colour adapts to the map style (light, dark, satellite) so the route stays readable
+- Mobile bottom sheet that sits flush with the screen edge and opens/closes by swipe or tap
 
 ### Place and Trip Management
 
 - Place listing and detail pages
 - Saved trips and editable itineraries
+- Itinerary stops reorder only via the drag handle (6-dot grip), so scrolling and tapping cards never moves them by accident
 - Chat session history for returning users
 - Admin pages for place creation and updates
 
@@ -149,3 +152,4 @@ Go To INSTALLATION.txt
 - The web app runs on port `3001` in development.
 - The backend exposes API routes for places, itineraries, sessions, auth, admin, tools, and the v2 agent workflow.
 - Environment variables are required for Supabase, Mapbox, and server URLs.
+- Stop the web dev server before running `bun run build` in `apps/web`. Both write to `.next`, and running them together can hang or kill the dev server.
